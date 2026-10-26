@@ -607,6 +607,8 @@ function initializeChartOptions() {
     legend: {
       // Initial legend, further entries are pushed to the below list
       data: ['Candles', 'Volume', 'Entry', 'Exit'],
+      // 默认不勾选 Entry（入场信号太密）；刷新后仍保持不勾选
+      selected: { Entry: false },
       right: '1%',
       top: 0,
       type: 'scroll',
