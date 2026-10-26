@@ -123,3 +123,12 @@ README.zh-CN.md
 # 代码/发布工具在仓库根留下的索引快照与临时目录，含历史路径清单与机器用户名。
 .codex-release-index
 .gradle-tmp-apk/
+
+# ── 本地私有文件/日志：含策略名会被 Dockerfile 保密守卫拦下 ──
+logs/
+bt.sh
+.hermes.md
+scripts/*.py
+docs/strategy-dev-progress.md
+docs/antimartingale-pyramid.md
+docs/webui-low-memory-remediation-plan.md
