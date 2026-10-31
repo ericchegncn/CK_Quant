@@ -132,3 +132,4 @@ scripts/*.py
 docs/strategy-dev-progress.md
 docs/antimartingale-pyramid.md
 docs/webui-low-memory-remediation-plan.md
+Dockerfile*
