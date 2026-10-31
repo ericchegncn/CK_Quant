@@ -91,6 +91,9 @@ class RPCException(Exception):
 
 
 class RPCHandler:
+    # Deliver messages from a dedicated worker thread, so slow handlers don't block the bot.
+    _use_queue: bool = True
+
     def __init__(self, rpc: "RPC", config: Config) -> None:
         """
         Initializes RPCHandlers
@@ -1884,6 +1887,7 @@ class RPC:
         """
         Fetch custom data for a specific trade, or all open trades if `trade_id` is not provided.
         Pagination is applied via `limit` and `offset`.
+        Returns an empty list when no custom data matches. An unknown trade ID raises RPCException.
 
         Returns an array of dictionaries, each containing:
         - "trade_id": the ID of the trade (int)
@@ -1903,12 +1907,8 @@ class RPC:
         else:
             trades = Trade.get_trades(trade_filter=[Trade.id == trade_id]).all()
 
-        if not trades:
-            raise RPCException(
-                self._t("rpc.no_trade_found_for_trade_id", trade_id=trade_id)
-                if trade_id
-                else self._t("rpc.no_open_trades_found")
-            )
+        if trade_id is not None and not trades:
+            raise RPCException(self._t("rpc.no_trade_found_for_trade_id", trade_id=trade_id))
 
         results = []
         for trade in trades:
@@ -1934,24 +1934,7 @@ class RPC:
                 ]
                 results.append({"trade_id": trade.id, "custom_data": formatted_custom_data})
 
-            # Handle case when there is no custom data found across trades.
-            if not results:
-                if key:
-                    raise RPCException(
-                        self._t(
-                            "rpc.no_custom_data_with_key_for_trade",
-                            custom_key=key,
-                            trade_id=trade_id,
-                        )
-                        if trade_id
-                        else self._t("rpc.no_custom_data_with_key_for_open_trades", custom_key=key)
-                    )
-                raise RPCException(
-                    self._t("rpc.no_custom_data_for_trade", trade_id=trade_id)
-                    if trade_id
-                    else self._t("rpc.no_custom_data_for_open_trades")
-                )
-
+        # upstream 2026.10 contract: no match returns an empty list instead of raising
         return results
 
     def _rpc_performance(self) -> list[dict[str, Any]]:
@@ -2266,6 +2249,7 @@ class RPC:
         exchange: Exchange,
         selected_cols: list[str] | None,
         live: bool,
+        strategy_params: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """
         Analyzed dataframe in Dict form, with full history loading and strategy analysis.
@@ -2284,6 +2268,7 @@ class RPC:
             startup_candles = 0
             if config.get("strategy"):
                 strategy = StrategyResolver.load_strategy(config)
+                strategy.ft_set_api_params(strategy_params)
                 startup_candles = strategy.startup_candle_count
                 strategy_name = strategy.get_strategy_name()
 
