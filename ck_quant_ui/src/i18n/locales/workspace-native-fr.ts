@@ -119,6 +119,19 @@ export const workspaceNativefr = {
   cancelOpenOrders: 'Annuler les commandes ouvertes',
   closeAllTrades: 'Clôturer toutes les positions',
   closeAllTradesHint: 'Clôturer toutes les positions ouvertes des bots listés ici',
+  stopEntry: 'Arrêter les entrées',
+  stopEntryHint:
+    'Ne plus ouvrir de nouvelles positions. Les positions ouvertes restent gérées et sortent via leur ROI / stop-loss.',
+  resumeEntry: 'Reprendre les entrées',
+  resumeEntryHint: 'Autoriser à nouveau le bot à ouvrir des positions.',
+  confirmStopEntry:
+    'Arrêter les nouvelles entrées ? Les positions ouvertes restent ouvertes et continuent de sortir via leur ROI / stop-loss.',
+  confirmResumeEntry: 'Reprendre les nouvelles entrées ?',
+  stopEntryUnavailable:
+    "Seul un bot en cours d'exécution ou en pause peut arrêter ou reprendre les entrées.",
+  stopEntryDone: 'Entrées arrêtées. Les positions ouvertes restent gérées.',
+  resumeEntryDone: 'Entrées reprises. De nouvelles positions peuvent être ouvertes.',
+  entryToggleFailed: "Échec du changement d'état des entrées : {msg}",
   confirmCloseAllTrades: 'Clôturer les {n} positions ouvertes ? Action irréversible.',
   confirmCloseAllTradesLive:
     'Cela inclut des bots LIVE. Vraiment clôturer les {n} positions maintenant ?',

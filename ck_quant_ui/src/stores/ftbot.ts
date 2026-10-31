@@ -1032,6 +1032,33 @@ export function createBotSubStore(botId: string, botName: string) {
       }
     }
 
+    /**
+     * 停止开仓（等价 TG 机器人的 /stopentry）。
+     * 后端 POST /api/v1/pause 只把状态切到 PAUSED：不再开新仓/加仓，
+     * 已有持仓仍按原逻辑（ROI / 止损）正常出场。
+     * 刻意不在这里 toast —— 由调用方按语种给文案，避免重复弹两次。
+     */
+    async function pauseBot() {
+      const { data } = await api.post<Record<string, never>, AxiosResponse<StatusResponse>>(
+        '/pause',
+        {},
+      );
+      return Promise.resolve(data);
+    }
+
+    /**
+     * 恢复开仓：本仓 API server 没有 /resume 端点，freqtrade 的 /start 就是取消暂停
+     * （见 freqtrade/rpc/rpc.py::_rpc_pause 返回的 "Run /start to enable entries."，
+     * 以及 rpc.py::_rpc_start 把 state 置回 RUNNING）。
+     */
+    async function resumeBot() {
+      const { data } = await api.post<Record<string, never>, AxiosResponse<StatusResponse>>(
+        '/start',
+        {},
+      );
+      return Promise.resolve(data);
+    }
+
     async function reloadConfig() {
       try {
         const res = await api.post<Record<string, never>, AxiosResponse<StatusResponse>>(
@@ -1861,6 +1888,8 @@ export function createBotSubStore(botId: string, botName: string) {
       startBot,
       stopBot,
       stopBuy,
+      pauseBot,
+      resumeBot,
       reloadConfig,
       getAdminCapabilities,
       getAdminDocument,

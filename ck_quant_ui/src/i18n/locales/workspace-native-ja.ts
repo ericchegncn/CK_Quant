@@ -117,6 +117,19 @@ export const workspaceNativeja = {
   cancelOpenOrders: '未処理の注文をキャンセルする',
   closeAllTrades: 'すべてのポジションを決済',
   closeAllTradesHint: 'ここに表示されている bot の全ポジションを決済します',
+  stopEntry: '新規エントリー停止',
+  stopEntryHint:
+    '新規の建玉を行いません。保有中の建玉は従来どおり管理され、ROI / ストップロスで決済されます。',
+  resumeEntry: 'エントリー再開',
+  resumeEntryHint: 'この bot に新規建玉を再度許可します。',
+  confirmStopEntry:
+    '新規エントリーを停止しますか？保有中の建玉はそのまま残り、それぞれの ROI / ストップロスで決済されます。',
+  confirmResumeEntry: '新規エントリーを再開しますか？',
+  stopEntryUnavailable:
+    '実行中または一時停止中の bot でのみ、エントリーの停止・再開ができます。',
+  stopEntryDone: 'エントリーを停止しました。保有中の建玉は引き続き管理されます。',
+  resumeEntryDone: 'エントリーを再開しました。新しい建玉を開けます。',
+  entryToggleFailed: 'エントリー状態の変更に失敗しました: {msg}',
   confirmCloseAllTrades: '未決済の {n} 件をすべて決済しますか？元に戻せません。',
   confirmCloseAllTradesLive: 'LIVE の bot が含まれます。本当に {n} 件すべてを決済しますか？',
   increasePosition: '位置を増やす',

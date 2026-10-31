@@ -116,6 +116,18 @@ export const workspaceNativeko = {
   cancelOpenOrders: '미결 주문 취소',
   closeAllTrades: '전체 포지션 청산',
   closeAllTradesHint: '여기에 표시된 bot 의 모든 미체결 포지션을 청산합니다',
+  stopEntry: '신규 진입 중지',
+  stopEntryHint:
+    '새 포지션을 열지 않습니다. 보유 포지션은 그대로 관리되며 각자의 ROI / 손절 기준으로 청산됩니다.',
+  resumeEntry: '진입 재개',
+  resumeEntryHint: '이 봇이 다시 새 포지션을 열 수 있도록 허용합니다.',
+  confirmStopEntry:
+    '신규 진입을 중지할까요? 보유 포지션은 유지되며 각자의 ROI / 손절 기준으로 청산됩니다.',
+  confirmResumeEntry: '신규 진입을 재개할까요?',
+  stopEntryUnavailable: '실행 중이거나 일시정지된 봇만 진입을 중지 / 재개할 수 있습니다.',
+  stopEntryDone: '진입을 중지했습니다. 보유 포지션은 계속 관리됩니다.',
+  resumeEntryDone: '진입을 재개했습니다. 새 포지션을 열 수 있습니다.',
+  entryToggleFailed: '진입 상태 변경 실패: {msg}',
   confirmCloseAllTrades: '미체결 {n} 건을 모두 청산하시겠습니까? 되돌릴 수 없습니다.',
   confirmCloseAllTradesLive: 'LIVE bot 이 포함되어 있습니다. 지금 실제로 {n} 건을 모두 청산할까요?',
   increasePosition: '순위 높이기',

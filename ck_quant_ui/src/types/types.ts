@@ -61,6 +61,8 @@ export interface Logs {
 /** Values for BotState.state */
 export enum BotStates {
   RUNNING = 'running',
+  /** 只停止新开仓，已有持仓照常出场（后端 State.PAUSED） */
+  PAUSED = 'paused',
   STOPPED = 'stopped',
   RELOAD_CONFIG = 'reload_config',
 }

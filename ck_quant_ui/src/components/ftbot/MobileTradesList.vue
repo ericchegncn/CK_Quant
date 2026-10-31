@@ -19,8 +19,9 @@ const botStore = useBotStore();
     /> -->
     <div
       v-if="!history && !botStore.activeBot.detailTradeId"
-      class="flex justify-end p-1"
+      class="flex justify-end gap-2 p-1"
     >
+      <StopEntryButton :trades="botStore.activeBot.openTrades" />
       <CloseAllTradesButton :trades="botStore.activeBot.openTrades" compact />
     </div>
     <CustomTradeList

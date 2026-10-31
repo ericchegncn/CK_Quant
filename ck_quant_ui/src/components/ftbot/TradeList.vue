@@ -221,8 +221,9 @@ const rowSelection = computed({
   <div class="h-full overflow-auto w-full">
     <div
       v-if="props.activeTrades && props.trades.length > 0"
-      class="flex justify-end px-2 pt-2"
+      class="flex justify-end gap-2 px-2 pt-2"
     >
+      <StopEntryButton :trades="props.trades" />
       <CloseAllTradesButton :trades="props.trades" />
     </div>
     <UTable
