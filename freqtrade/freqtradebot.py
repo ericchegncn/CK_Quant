@@ -1981,7 +1981,7 @@ class FreqtradeBot(LoggingMixin):
         _sp_rates = perf_counter() - _sp2
         _sp_total = _sp_pairs + _sp_tick + _sp_rates
         if _sp_total > 0.5:
-            logger.warning(
+            logger.debug(
                 "CK Quant performance: exit.prefetch 细分 pairs=%.3fs tickers=%.3fs "
                 "rates=%.3fs 合计=%.3fs (交易 %d / 对 %d)",
                 _sp_pairs,
@@ -1996,7 +1996,7 @@ class FreqtradeBot(LoggingMixin):
         _m = getattr(self.exchange, "_dtb_miss", 0)
         if _h or _m:
             _keys = getattr(self.exchange, "_dry_top_of_book", {}) or {}
-            logger.warning(
+            logger.debug(
                 "CK Quant performance: 顶档缓存 命中=%d 未命中=%d 存量=%d 样例键=%s 未命中样例=%s",
                 _h,
                 _m,
@@ -2355,6 +2355,22 @@ class FreqtradeBot(LoggingMixin):
         )
 
         if self.exchange.stoploss_adjust(stoploss_norm, order, side=trade.exit_side):
+            # 2026-11-01 修复：撤单重挂的“最小改善幅度”门槛。
+            # 原逻辑只要新止价位比挂着的“更好”（哪怕只差一个 tick）就撤单重挂，
+            # 跟踪止损在 1 秒级循环下会让每个仓每轮都产生一条 canceled 订单记录
+            # （实测单笔持仓累积 738 条、全库 2.9 万条），ORM 对象随之无限堆积
+            # 直至容器 OOM。加阈值后只有止价位实质前移才重挂，语义不变。
+            try:
+                _old_price = float(order.get("price") or order.get("stopPrice") or 0)
+            except (TypeError, ValueError):
+                _old_price = 0.0
+            _min_gap = float(self.strategy.order_types.get("stoploss_refresh_min_gap", 0.0005))
+            if _old_price > 0 and stoploss_norm > 0:
+                _gap = abs(stoploss_norm - _old_price) / stoploss_norm
+            else:
+                _gap = 1.0
+            if _gap < _min_gap:
+                return
             # we check if the update is necessary
             update_beat = self.strategy.order_types.get("stoploss_on_exchange_interval", 60)
             upd_req = datetime.now(UTC) - timedelta(seconds=update_beat)
