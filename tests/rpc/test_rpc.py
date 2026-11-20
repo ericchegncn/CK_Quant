@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from freqtrade.data.metrics import DrawDownResult
 from freqtrade.enums import SignalDirection, State, TradingMode
-from freqtrade.exceptions import ExchangeError, InvalidOrderException, TemporaryError
+from freqtrade.exceptions import ExchangeError, InvalidOrderException, PricingError, TemporaryError
 from freqtrade.persistence import Order, Trade
 from freqtrade.persistence.key_value_store import set_startup_time
 from freqtrade.rpc import RPC, RPCException
@@ -211,10 +211,13 @@ def test_rpc_trade_status(default_conf, ticker, fee, mocker) -> None:
         f"{EXMS}.get_rate", MagicMock(side_effect=ExchangeError("Pair 'ETH/BTC' not available"))
     )
     results = rpc._rpc_trade_status()
-    assert isnan(results[0]["profit_ratio"])
-    assert isnan(results[0]["current_rate"])
+    # Temporary pricing failures (for example a TRADIFI contract during market halt)
+    # must keep the last valid valuation instead of poisoning status/profit with NaN.
+    assert results[0]["profit_ratio"] == response["profit_ratio"]
+    assert results[0]["current_rate"] == response["current_rate"]
     response_norate = deepcopy(gen_response)
-    # Update elements that are NaN when no rate is available.
+    # The cached valuation keeps every displayed PnL field finite while real exits
+    # still continue to require an executable orderbook price.
     response_norate.update(
         {
             "stoploss_current_dist": ANY,
@@ -312,8 +315,36 @@ def test_rpc_status_table(default_conf, ticker, fee, mocker, time_machine) -> No
     )
     assert "now" == result[0][2]
     assert "ETH/BTC" in result[0][1]
-    assert "N/A" == result[0][3]
-    assert isnan(fiat_profit_sum)
+    # 临时取不到可成交价时冻结在最后有效估值，而不是显示 N/A（休市/空盘口场景）
+    assert "-0.41% (-0.06)" == result[0][3]
+    assert "-0.06" == f"{fiat_profit_sum:.2f}"
+
+
+def test_rpc_valuation_rate_falls_back_to_ticker(default_conf, ticker, fee, mocker) -> None:
+    """无缓存（如休市期间重启）时用 ticker 最新价兜底；仍失败才返回 NaN。"""
+    freqtradebot = get_patched_freqtradebot(mocker, default_conf)
+    rpc = RPC(freqtradebot)
+
+    trade = MagicMock()
+    trade.pair = "SNDK/USDT:USDT"
+    trade.is_short = True
+
+    mocker.patch(f"{EXMS}.get_rate", MagicMock(side_effect=PricingError("empty orderbook")))
+    mocker.patch(
+        f"{EXMS}.fetch_ticker",
+        MagicMock(return_value={"last": 736.99, "mark": 737.0, "info": {}}),
+    )
+    assert rpc._valuation_rate(trade) == pytest.approx(736.99)
+
+    # 缓存一旦建立，即使 ticker 也拿不到，仍保持冻结估值
+    mocker.patch(f"{EXMS}.fetch_ticker", MagicMock(side_effect=Exception("ticker down")))
+    assert rpc._valuation_rate(trade) == pytest.approx(736.99)
+
+    # 既无缓存也无 ticker 的交易对才回退 NaN
+    other = MagicMock()
+    other.pair = "NOPE/USDT:USDT"
+    other.is_short = False
+    assert isnan(rpc._valuation_rate(other))
 
 
 def test__rpc_timeunit_profit(
@@ -559,7 +590,9 @@ def test_rpc_trade_statistics(default_conf_usdt, ticker, fee, mocker) -> None:
     assert stats["avg_duration"] in ("0:17:40")
     assert stats["best_pair"] == "NEO/USDT"
     assert stats["best_rate"] == 1.99
-    assert isnan(stats["profit_all_coin"])
+    # 可成交价暂时取不到时，统计保持冻结估值，不再整体变 NaN
+    assert not isnan(stats["profit_all_coin"])
+    assert pytest.approx(stats["profit_all_coin"]) == -57.40975881
 
 
 def test_rpc_trade_statistics_expectancy_includes_open_trades(

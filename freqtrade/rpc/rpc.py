@@ -161,6 +161,8 @@ class RPC:
         self._profit_all_cache_ts = 0.0
         self._profit_all_cache_open_count = -1
         self._profit_all_cache_lock = threading.RLock()
+        # 估值用最后有效价：休市/空盘口时 RPC 展示不能变 NaN，但真实退出仍要求可成交价
+        self._valuation_rate_cache: dict[str, float] = {}
         if self._config.get("fiat_display_currency"):
             self._fiat_converter = CryptoToFiatConverter(self._config)
 
@@ -280,6 +282,45 @@ class RPC:
             val["proxy_coin"] = proxy_coin
         return val
 
+    def _valuation_rate(self, trade) -> float:
+        """展示用估值价：可成交价取不到时退回最后有效价 / ticker 最新价。
+
+        只用于 RPC/WebUI/Telegram 的盈亏展示；真实退出仍走 exchange.get_rate()，
+        拿不到可成交价就继续等待（绝不用估值价伪造成交）。
+        """
+        pair = trade.pair
+        try:
+            rate = self._freqtrade.exchange.get_rate(
+                pair, side="exit", is_short=trade.is_short, refresh=False
+            )
+            if rate and not isnan(rate):
+                self._valuation_rate_cache[pair] = float(rate)
+                return float(rate)
+        except (ExchangeError, PricingError):
+            pass
+
+        cached = self._valuation_rate_cache.get(pair)
+        if cached:
+            return cached
+
+        # 进程刚启动就没有缓存（如休市期间重启）：用 ticker 的 last/mark 仅做估值
+        try:
+            ticker = self._freqtrade.exchange.fetch_ticker(pair) or {}
+            for key in ("last", "mark", "close"):
+                val = ticker.get(key)
+                if val:
+                    self._valuation_rate_cache[pair] = float(val)
+                    return float(val)
+            info = ticker.get("info") or {}
+            for key in ("markPrice", "lastPrice"):
+                val = info.get(key)
+                if val:
+                    self._valuation_rate_cache[pair] = float(val)
+                    return float(val)
+        except Exception:
+            pass
+        return nan
+
     def _rpc_trade_status(self, trade_ids: list[int] | None = None) -> list[dict[str, Any]]:
         """
         Below follows the RPC backend it is prefixed with rpc_ to raise awareness that it is
@@ -312,12 +353,7 @@ class RPC:
                 total_profit_ratio: float | None = None
                 # calculate profit and send message to user
                 if trade.is_open:
-                    try:
-                        current_rate: float = self._freqtrade.exchange.get_rate(
-                            trade.pair, side="exit", is_short=trade.is_short, refresh=False
-                        )
-                    except (ExchangeError, PricingError):
-                        current_rate = nan
+                    current_rate: float = self._valuation_rate(trade)
                     if len(trade.select_filled_orders(trade.entry_side)) > 0:
                         current_profit = current_profit_abs = current_profit_fiat = nan
                         if not isnan(current_rate):
@@ -839,12 +875,8 @@ class RPC:
                 if len(trade.select_filled_orders(trade.entry_side)) == 0:
                     # Skip trades with no filled orders
                     continue
-                try:
-                    current_rate = self._freqtrade.exchange.get_rate(
-                        trade.pair, side="exit", is_short=trade.is_short, refresh=False
-                    )
-                except (PricingError, ExchangeError):
-                    current_rate = nan
+                current_rate = self._valuation_rate(trade)
+                if isnan(current_rate):
                     profit_ratio = nan
                     profit_abs = nan
                 else:
