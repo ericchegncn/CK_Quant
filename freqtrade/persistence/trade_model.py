@@ -6,7 +6,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from math import isclose
 from typing import Any, ClassVar, Optional, Self, cast
 
@@ -21,6 +21,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     case,
+    delete,
     desc,
     func,
     select,
@@ -1518,6 +1519,7 @@ class LocalTrade:
         is_open: bool | None = None,
         open_date: datetime | None = None,
         close_date: datetime | None = None,
+        include_orders: bool = True,
     ) -> list["LocalTrade"]:
         """
         Helper function to query Trades.
@@ -1579,11 +1581,11 @@ class LocalTrade:
         LocalTrade.bt_open_open_trade_count -= 1
 
     @staticmethod
-    def get_open_trades() -> list[Any]:
+    def get_open_trades(include_orders: bool = True) -> list[Any]:
         """
         Retrieve open trades
         """
-        return Trade.get_trades_proxy(is_open=True)
+        return Trade.get_trades_proxy(is_open=True, include_orders=include_orders)
 
     @staticmethod
     def get_open_trade_count() -> int:
@@ -1596,6 +1598,37 @@ class LocalTrade:
             ).scalar_one()
         else:
             return LocalTrade.bt_open_open_trade_count
+
+    @staticmethod
+    def get_total_trade_count() -> int:
+        """
+        get total trade count (open + closed) without loading Trade/Order ORM objects
+        """
+        if Trade.use_db:
+            return Trade.session.execute(select(func.count(Trade.id))).scalar_one()
+        else:
+            return len(LocalTrade.bt_trades) + len(LocalTrade.bt_trades_open)
+
+    @staticmethod
+    def purge_stale_canceled_stoploss_orders(older_than_minutes: int = 60) -> int:
+        """
+        Delete stale canceled stoploss Order rows (never touches open or filled orders).
+        Trailing stoploss on exchange can accumulate tens of thousands of canceled rows
+        over weeks, bloating SQLite and every `selectin` load of Trade.orders.
+        """
+        if not Trade.use_db:
+            return 0
+        cutoff = (datetime.now(UTC) - timedelta(minutes=older_than_minutes)).replace(tzinfo=None)
+        result = Order.session.execute(
+            delete(Order).where(
+                Order.ft_order_side == "stoploss",
+                Order.status.in_(("canceled", "cancelled")),
+                Order.ft_is_open.is_(False),
+                Order.order_date < cutoff,
+            )
+        )
+        Order.session.commit()
+        return int(result.rowcount or 0)
 
     @staticmethod
     def stoploss_reinitialization(desired_stoploss: float):
@@ -1858,6 +1891,7 @@ class Trade(ModelBase, LocalTrade):
         is_open: bool | None = None,
         open_date: datetime | None = None,
         close_date: datetime | None = None,
+        include_orders: bool = True,
     ) -> list["LocalTrade"]:
         """
         Helper function to query Trades.
@@ -1881,7 +1915,9 @@ class Trade(ModelBase, LocalTrade):
                 trade_filter.append(Trade.close_date > close_date)
             if is_open is not None:
                 trade_filter.append(Trade.is_open.is_(is_open))
-            return cast(list[LocalTrade], Trade.get_trades(trade_filter).all())
+            return cast(
+                list[LocalTrade], Trade.get_trades(trade_filter, include_orders=include_orders).all()
+            )
         else:
             return LocalTrade.get_trades_proxy(
                 pair=pair, is_open=is_open, open_date=open_date, close_date=close_date

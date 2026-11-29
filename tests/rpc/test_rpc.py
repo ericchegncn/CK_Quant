@@ -752,6 +752,124 @@ def test_persisted_max_drawdown_does_not_decrease_when_current_drawdown_recovers
     assert len(stored_state) <= 255
 
 
+def test_rpc_trade_statistics_epoch_start_date_uses_full_equity_drawdown(
+    default_conf_usdt, ticker, fee, mocker
+) -> None:
+    mocker.patch("freqtrade.rpc.telegram.Telegram", MagicMock())
+    mocker.patch.multiple(
+        EXMS,
+        fetch_ticker=ticker,
+        get_fee=fee,
+    )
+    freqtradebot = get_patched_freqtradebot(mocker, default_conf_usdt)
+    rpc = RPC(freqtradebot)
+    rpc._fiat_converter = CryptoToFiatConverter({})
+    mocker.patch.object(rpc._fiat_converter, "get_price", return_value=1.0)
+    create_mock_trades_usdt(fee)
+
+    full_spy = mocker.spy(rpc, "_calculate_full_equity_drawdown")
+    scoped_spy = mocker.spy(rpc, "_calculate_scoped_trade_drawdown")
+
+    from freqtrade.util import dt_from_ts
+
+    stats = rpc._rpc_trade_statistics("USDT", "USD", start_date=dt_from_ts(0))
+
+    assert full_spy.call_count == 1
+    assert scoped_spy.call_count == 0
+    assert "current_drawdown" in stats
+
+
+def test_rpc_balance_uses_total_trade_count_without_loading_all_trades(
+    default_conf_usdt, ticker, fee, mocker
+) -> None:
+    mocker.patch("freqtrade.rpc.telegram.Telegram", MagicMock())
+    mocker.patch.multiple(
+        EXMS,
+        fetch_ticker=ticker,
+        get_fee=fee,
+    )
+    freqtradebot = get_patched_freqtradebot(mocker, default_conf_usdt)
+    rpc = RPC(freqtradebot)
+    rpc._fiat_converter = CryptoToFiatConverter({})
+    mocker.patch.object(rpc._fiat_converter, "get_price", return_value=1.0)
+    create_mock_trades_usdt(fee)
+
+    count_spy = mocker.spy(Trade, "get_total_trade_count")
+    proxy_spy = mocker.spy(Trade, "get_trades_proxy")
+
+    res = rpc._rpc_balance("USDT", "USD")
+
+    assert count_spy.call_count == 1
+    assert res["trade_count"] == Trade.get_total_trade_count()
+    # Any Trade.get_trades_proxy call from _rpc_balance must only query open trades without orders
+    for call in proxy_spy.call_args_list:
+        assert call.kwargs.get("is_open") is True
+        assert call.kwargs.get("include_orders") is False
+
+
+def test_purge_stale_canceled_stoploss_orders(default_conf_usdt, fee, mocker) -> None:
+    mocker.patch("freqtrade.rpc.telegram.Telegram", MagicMock())
+    get_patched_freqtradebot(mocker, default_conf_usdt)
+    create_mock_trades_usdt(fee)
+
+    trade = Trade.get_open_trades()[0]
+    now = datetime.now(UTC).replace(tzinfo=None)
+    stale_sl = Order(
+        ft_trade_id=trade.id,
+        ft_order_side="stoploss",
+        ft_pair=trade.pair,
+        ft_is_open=False,
+        ft_amount=1.0,
+        ft_price=1.0,
+        order_id="stale_sl_1",
+        status="canceled",
+        symbol=trade.pair,
+        order_type="market",
+        side="sell",
+        amount=1.0,
+        order_date=now - timedelta(hours=2),
+    )
+    recent_sl = Order(
+        ft_trade_id=trade.id,
+        ft_order_side="stoploss",
+        ft_pair=trade.pair,
+        ft_is_open=False,
+        ft_amount=1.0,
+        ft_price=1.0,
+        order_id="recent_sl_1",
+        status="canceled",
+        symbol=trade.pair,
+        order_type="market",
+        side="sell",
+        amount=1.0,
+        order_date=now - timedelta(minutes=5),
+    )
+    open_sl = Order(
+        ft_trade_id=trade.id,
+        ft_order_side="stoploss",
+        ft_pair=trade.pair,
+        ft_is_open=True,
+        ft_amount=1.0,
+        ft_price=1.0,
+        order_id="open_sl_1",
+        status="open",
+        symbol=trade.pair,
+        order_type="market",
+        side="sell",
+        amount=1.0,
+        order_date=now - timedelta(hours=3),
+    )
+    Order.session.add_all([stale_sl, recent_sl, open_sl])
+    Order.session.commit()
+
+    purged = Trade.purge_stale_canceled_stoploss_orders(older_than_minutes=60)
+    assert purged == 1
+    remaining_ids = {o.order_id for o in Order.session.scalars(select(Order)).all()}
+    assert "stale_sl_1" not in remaining_ids
+    assert "recent_sl_1" in remaining_ids
+    assert "open_sl_1" in remaining_ids
+
+
 def test_rpc_balance_handle_error(default_conf, mocker, caplog):
     mock_balance = {
         "BTC": {

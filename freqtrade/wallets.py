@@ -217,7 +217,8 @@ class Wallets:
             if not leverage:
                 if open_trade_leverage is None:
                     open_trade_leverage = {
-                        trade.pair: trade.leverage for trade in Trade.get_open_trades()
+                        trade.pair: trade.leverage
+                        for trade in Trade.get_open_trades(include_orders=False)
                     }
                 leverage = open_trade_leverage.get(symbol)
             unrealized_pnl = float(position.get("unrealizedPnl") or 0.0)  # type: ignore[arg-type]
@@ -500,7 +501,9 @@ class Wallets:
         # Record total balances for all currencies
         wallet_records = []
         position_collaterals = 0.0
-        open_assets: dict[str, Trade] = {t.safe_base_currency: t for t in Trade.get_open_trades()}
+        open_assets: dict[str, Trade] = {
+            t.safe_base_currency: t for t in Trade.get_open_trades(include_orders=False)
+        }
         for pos in self.get_all_positions().values():
             base = self._exchange.get_pair_base_currency(pos.symbol)
             rate = self._exchange.get_conversion_rate(base, self._stake_currency)

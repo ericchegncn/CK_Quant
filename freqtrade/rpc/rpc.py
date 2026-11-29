@@ -429,7 +429,7 @@ class RPC:
         :return: list of trades, list of columns, sum of fiat profit
         """
         nonspot = self._config.get("trading_mode", TradingMode.SPOT) != TradingMode.SPOT
-        if not Trade.get_open_trades():
+        if not Trade.get_open_trade_count():
             raise RPCException(self._t("rpc.no_active_trade"))
 
         trades_list = []
@@ -1086,7 +1086,9 @@ class RPC:
         Returns cumulative profit statistics, with optional direction filter (long/short)
         """
         stats_started = time.perf_counter()
-        use_full_equity_history = start_date is None and direction is None
+        use_full_equity_history = (
+            start_date is None or start_date == dt_from_ts(0)
+        ) and direction is None
         start_date = dt_from_ts(0) if start_date is None else start_date
 
         trade_filter = (
@@ -1452,7 +1454,7 @@ class RPC:
         total = 0.0
         total_bot = 0.0
 
-        open_trades: list[Trade] = Trade.get_open_trades()
+        open_trades: list[Trade] = Trade.get_open_trades(include_orders=False)
         open_assets: dict[str, Trade] = {t.safe_base_currency: t for t in open_trades}
         self._freqtrade.wallets.update(require_update=False)
         starting_capital = self._freqtrade.wallets.get_starting_balance()
@@ -1559,7 +1561,7 @@ class RPC:
             else 0
         )
 
-        trade_count = len(Trade.get_trades_proxy())
+        trade_count = Trade.get_total_trade_count()
         starting_capital_ratio = (total_bot / starting_capital) - 1 if starting_capital else 0.0
         starting_cap_fiat_ratio = (value_bot / starting_cap_fiat) - 1 if starting_cap_fiat else 0.0
 
@@ -1931,7 +1933,7 @@ class RPC:
         if trade_id is None:
             # Get all open trades
             trades = Trade.session.scalars(
-                Trade.get_trades_query([Trade.is_open.is_(True)])
+                Trade.get_trades_query([Trade.is_open.is_(True)], include_orders=False)
                 .order_by(Trade.id)
                 .limit(limit)
                 .offset(offset)
@@ -2006,7 +2008,7 @@ class RPC:
         if self._freqtrade.state == State.STOPPED:
             raise RPCException(self._t("rpc.trader_not_running"))
 
-        trades = Trade.get_open_trades()
+        trades = Trade.get_open_trades(include_orders=False)
         return {
             "current": len(trades),
             "max": (

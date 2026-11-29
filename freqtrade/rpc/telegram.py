@@ -1638,7 +1638,7 @@ class Telegram(RPCHandler):
         stake_cur = self._config["stake_currency"]
         fiat_disp_cur = self._config.get("fiat_display_currency", "")
 
-        start_date = dt_from_ts(0)
+        start_date: datetime | None = None
         timescale = None
         try:
             if context.args:
@@ -1654,11 +1654,12 @@ class Telegram(RPCHandler):
             pass
 
         # Get stats with optional direction filter
-        stats_kwargs = {
+        stats_kwargs: dict[str, Any] = {
             "stake_currency": stake_cur,
             "fiat_display_currency": fiat_disp_cur,
-            "start_date": start_date,
         }
+        if start_date is not None:
+            stats_kwargs["start_date"] = start_date
         if direction:
             stats_kwargs["direction"] = direction
 
